@@ -1,6 +1,9 @@
 @inherits AbstractModal
 @inject IDbContextFactory<DataContext> _dbContextFactory
 @inject ProjectService _projectService
+@inject ILogger<EditProjectModal> _logger
+
+@* Renames a project and sets its image. *@
 
 <Modal @ref="Modal" Title="Edit project" OnSubmitAttempted="OnSubmitAttempted">
     @if(_project is null)
@@ -14,6 +17,28 @@
                 <Name For="() => _project.Name" />
                 <InputText class="input-field" placeholder="Project name" @bind-Value="_project.Name" @ref="FocusElement" />
                 <ValidationMessage For="() => _project.Name" />
+            </div>
+
+            @* An image is set right away, like a profile picture. *@
+            <div class="form-section">
+                <label for="project-image-upload">Image</label>
+                <div class="flex flex-row items-center gap-3">
+                    <ProjectTile Project="_project" />
+                    <label class="file-picker btn btn-yellow !w-max" for="project-image-upload">
+                        @* A new input for each pick: the browser doesn't report picking the same file again. *@
+                        <InputFile @key="_pick" id="project-image-upload" OnChange="OnImageChanged" accept="@string.Join(',', Constants.Avatars.CONTENT_TYPES.Keys)" disabled="@_isUploading" />
+                        Upload
+                    </label>
+                    @if (_project.ImageFileName is not null)
+                    {
+                        <button type="button" class="btn btn-red !w-max" @onclick="RemoveImage" disabled="@_isUploading">Remove</button>
+                    }
+                    @if (_isUploading)
+                    {
+                        <Spinner />
+                    }
+                </div>
+                <p class="subtext">A logo or picture shown in place of the initial: a PNG, JPG, GIF, WebP or AVIF image, up to @Constants.Limits.MAX_IMAGE_SIZE.ToHumanReadableSize().</p>
             </div>
         </EditForm>
     }
@@ -29,6 +54,10 @@
     public Project? _project;
 
     private EditContext? _editContext;
+
+    private bool _isUploading;
+
+    private int _pick;
 
     public async Task Open(int projectId)
     {
@@ -55,6 +84,60 @@
             return;
 
         await Modal.Close();
+        await OnSubmit.InvokeAsync();
+    }
+
+    private async Task OnImageChanged(InputFileChangeEventArgs e)
+    {
+        if (_project is null)
+            return;
+
+        _isUploading = true;
+
+        try
+        {
+            // The browser-reported content type can be faked; the service checks the extension, which decides how the file is served.
+            OperationResult<Project> result;
+
+            if (!e.File.ContentType.Contains("image"))
+                result = OperationResult.Invalid("File", UploadedImageHelper.WRONG_TYPE);
+            else if (UploadedImageHelper.Check(e.File.Name, e.File.Size) is { } invalid)
+                result = invalid;
+            else
+            {
+                await using var content = e.File.OpenReadStream(Constants.Limits.MAX_IMAGE_SIZE);
+                result = await _projectService.SetImageAsync(_project.Id, _user.Id, content, e.File.Name, e.File.Size);
+            }
+
+            await ApplyImageAsync(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Uploading the image of project {ProjectId} failed.", _project.Id);
+            MainLayout.RunNotification(new Notification("The image couldn't be uploaded. Try again later.", NotificationType.Fail));
+        }
+        finally
+        {
+            _isUploading = false;
+            _pick++;
+        }
+    }
+
+    private async Task RemoveImage()
+    {
+        if (_project is null)
+            return;
+
+        await ApplyImageAsync(await _projectService.RemoveImageAsync(_project.Id, _user.Id));
+    }
+
+    /// <summary>Shows the project's new image in the form, which keeps a name typed but not saved, and refreshes the page.</summary>
+    private async Task ApplyImageAsync(OperationResult<Project> result)
+    {
+        if (!await SucceededAsync(result) || _project is null)
+            return;
+
+        _project.ImageFileName = result.Value!.ImageFileName;
         await OnSubmit.InvokeAsync();
     }
 }

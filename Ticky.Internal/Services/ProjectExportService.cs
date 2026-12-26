@@ -219,7 +219,25 @@ public class ProjectExportService(IDbContextFactory<DataContext> dbContextFactor
                     .ToList(),
             }).ToList(),
             Links = links,
+            ImageFile = ImageEntry(project, files),
         };
+    }
+
+    /// <summary>The project's image, with its file queued in <paramref name="files"/>; null if it has none or the file is gone.</summary>
+    private string? ImageEntry(Project project, List<(string Entry, string Path)> files)
+    {
+        if (project.ImageFileName is null)
+            return null;
+
+        if (UploadedImageHelper.PathOf(project.ImageFileName) is not { } path || !File.Exists(path))
+        {
+            logger.LogWarning("The image of project {ProjectId} is missing, so the export leaves it out.", project.Id);
+            return null;
+        }
+
+        var entry = $"{Constants.ProjectExport.IMAGES_FOLDER}project{UploadHelper.GetSafeExtension(project.ImageFileName)}";
+        files.Add((entry, path));
+        return entry;
     }
 
     private static IEnumerable<Board> Boards(Project project) => project.Boards.OrderBy(x => x.Id);

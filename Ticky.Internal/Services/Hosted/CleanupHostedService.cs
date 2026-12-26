@@ -3,13 +3,16 @@ namespace Ticky.Internal.Services.Hosted;
 public class CleanupHostedService(IServiceScopeFactory serviceScopeFactory)
     : AbstractHostedService<CleanupHostedService>(serviceScopeFactory, TimeSpan.FromMinutes(15), TimeSpan.FromHours(1))
 {
-    /// <summary>How long an uploaded file may be without an attachment before it's taken for a leftover.</summary>
+    /// <summary>
+    /// How long an uploaded file may be without an attachment, or an image without a user or project, before it's taken
+    /// for a leftover.
+    /// </summary>
     public static readonly TimeSpan UnlinkedAttachmentMinAge = TimeSpan.FromHours(1);
 
     protected override async Task OnRun()
     {
         await CleanCodes();
-        await DeleteUnusedProfilePictures();
+        await DeleteUnusedImages();
         await DeleteUnlinkedAttachments();
         DeleteStagedUploadLeftovers();
     }
@@ -62,24 +65,32 @@ public class CleanupHostedService(IServiceScopeFactory serviceScopeFactory)
         }
     }
 
-    private async Task DeleteUnusedProfilePictures()
+    /// <summary>
+    /// Deletes uploaded images nothing uses anymore: profile pictures and project images that were replaced or removed.
+    /// Like attachments, a recent one is left, since it may be written before the database knows about it.
+    /// </summary>
+    private async Task DeleteUnusedImages()
     {
         using var scope = ServiceScopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<DataContext>()!;
-        var allProfilePictureNames = await db
+        var usedImageNames = (await db
             .Users.Select(x => x.ProfilePictureFileName)
             .Where(x => x != null)
-            .ToListAsync();
+            .ToListAsync())
+            .Concat(await db.Projects.Select(x => x.ImageFileName).Where(x => x != null).ToListAsync())
+            .ToHashSet();
 
         var folderPath = Constants.SAVE_UPLOADED_IMAGES_PATH;
 
         if (!Directory.Exists(folderPath))
             Directory.CreateDirectory(folderPath);
 
+        var writtenBefore = DateTime.UtcNow - UnlinkedAttachmentMinAge;
         var unlinkedUploadedImages = Directory
             .GetFiles(folderPath)
             .Where(x =>
-                !allProfilePictureNames.Contains(
+                File.GetLastWriteTimeUtc(x) < writtenBefore
+                && !usedImageNames.Contains(
                     x[(Math.Max(x.LastIndexOf('/'), x.LastIndexOf('\\')) + 1)..]
                 )
             )

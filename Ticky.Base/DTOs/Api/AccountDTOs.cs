@@ -14,17 +14,20 @@ public record WorkDTO(IReadOnlyList<CardSummaryDTO> Cards, IReadOnlyList<TimeRec
 
 /// <summary>A project as listed.</summary>
 /// <param name="IsAdmin">Whether you administer it: rename or delete it, add boards and manage its members.</param>
-public record ProjectSummaryDTO(int Id, string Name, bool IsAdmin, int BoardCount);
+/// <param name="ImageUrl">The project's image, like a logo; null if it has none.</param>
+public record ProjectSummaryDTO(int Id, string Name, bool IsAdmin, int BoardCount, string? ImageUrl);
 
 /// <summary>A project with its boards and members.</summary>
 /// <param name="IsAdmin">Whether you administer it: rename or delete it, add boards and manage its members.</param>
 /// <param name="Members">The project's members, who can open all its boards.</param>
+/// <param name="ImageUrl">The project's image, like a logo; null if it has none.</param>
 public record ProjectDetailDTO(
     int Id,
     string Name,
     bool IsAdmin,
     IReadOnlyList<BoardSummaryDTO> Boards,
-    IReadOnlyList<MemberDTO> Members
+    IReadOnlyList<MemberDTO> Members,
+    string? ImageUrl
 );
 
 /// <summary>A project made by importing an export.</summary>

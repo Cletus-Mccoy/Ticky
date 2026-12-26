@@ -140,4 +140,8 @@ public static class ApiUrls
 {
     public static string Card(int boardId, int cardId) =>
         $"{Constants.BASE_URL}{Constants.Mappings.BOARD_PATH}/{boardId}/{cardId}";
+
+    /// <summary>An uploaded image, like a project's; null for none.</summary>
+    public static string? UploadedImage(string? fileName) =>
+        fileName is null ? null : $"{Constants.BASE_URL}{Constants.Mappings.UPLOADED_IMAGES_PATH}/{Uri.EscapeDataString(fileName)}";
 }

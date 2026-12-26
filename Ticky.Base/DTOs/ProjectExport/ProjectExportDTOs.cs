@@ -27,6 +27,12 @@ public sealed record ProjectExportDTO
 
     public required string Name { get; init; }
 
+    /// <summary>
+    /// The project's image, as the name of its file in a full backup's archive (see
+    /// <see cref="Constants.ProjectExport.IMAGES_FOLDER"/>). Null if it has none, and in a template.
+    /// </summary>
+    public string? ImageFile { get; init; }
+
     /// <summary>Everyone the project mentions: its members, authors, assignees. Empty in a template.</summary>
     public List<ExportPersonDTO> People { get; init; } = [];
 

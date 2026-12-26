@@ -29,10 +29,10 @@ public class ProjectsController(
         var projects = await db.ProjectMemberships
             .Where(x => x.UserId == UserId)
             .OrderBy(x => x.Project.Name)
-            .Select(x => new ProjectSummaryDTO(x.ProjectId, x.Project.Name, x.IsAdmin, x.Project.Boards.Count))
+            .Select(x => new { x.ProjectId, x.Project.Name, x.IsAdmin, BoardCount = x.Project.Boards.Count, x.Project.ImageFileName })
             .ToListAsync();
 
-        return Ok(projects);
+        return Ok(projects.Select(x => new ProjectSummaryDTO(x.ProjectId, x.Name, x.IsAdmin, x.BoardCount, ApiUrls.UploadedImage(x.ImageFileName))));
     }
 
     /// <summary>Get a project</summary>
@@ -109,6 +109,60 @@ public class ProjectsController(
             return Failure(result);
 
         await NotifyBoardsAsync(boardIds);
+        return NoContent();
+    }
+
+    /// <summary>Set a project's image</summary>
+    /// <remarks>
+    /// Gives the project an image, like a logo, shown on the home page in place of its initial. It replaces the one it
+    /// had. Send a PNG, JPG, GIF, WebP or AVIF image, up to 15 MB, as `multipart/form-data` in a field named `file`, for
+    /// example: `curl -X PUT -F "file=@logo.png" …/projects/3/image`. The image is served publicly, like profile
+    /// pictures, under a random name. Project admins only, and only with a read and write token: a signed-in browser
+    /// uploads through the app itself.
+    /// </remarks>
+    /// <param name="id">The project's id.</param>
+    /// <param name="file">The image.</param>
+    /// <response code="200">The project, with its new image.</response>
+    /// <response code="400">No file was sent, it isn't one of the image types, or it's larger than 15 MB.</response>
+    /// <response code="403">The token is read-only, the request has no token, or you aren't an admin of the project.</response>
+    /// <response code="404">The project doesn't exist, or you aren't a member of it.</response>
+    [HttpPut("{id:int}/image")]
+    [ApiWrite(tokenOnly: true)]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(Constants.Limits.MAX_UPLOAD_REQUEST_SIZE)]
+    [RequestFormLimits(MultipartBodyLengthLimit = Constants.Limits.MAX_UPLOAD_REQUEST_SIZE)]
+    [ProblemResponse(StatusCodes.Status400BadRequest), ProblemResponse(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<ProjectDetailDTO>> SetImage(int id, IFormFile? file)
+    {
+        if (file is null)
+            return Invalid(nameof(file), "Send the image in a form field named file.");
+
+        await using var content = file.OpenReadStream();
+        var result = await projectService.SetImageAsync(id, UserId, content, file.FileName, file.Length);
+
+        if (!result.Succeeded)
+            return Failure(result);
+
+        return (await LoadDetailAsync(id))!;
+    }
+
+    /// <summary>Remove a project's image</summary>
+    /// <remarks>The project shows its initial again. Project admins only.</remarks>
+    /// <param name="id">The project's id.</param>
+    /// <response code="204">The project has no image.</response>
+    /// <response code="403">The token is read-only, or you aren't an admin of the project.</response>
+    /// <response code="404">The project doesn't exist, or you aren't a member of it.</response>
+    [HttpDelete("{id:int}/image")]
+    [ApiWrite]
+    [ProblemResponse(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<ActionResult> RemoveImage(int id)
+    {
+        var result = await projectService.RemoveImageAsync(id, UserId);
+
+        if (!result.Succeeded)
+            return Failure(result);
+
         return NoContent();
     }
 
@@ -334,7 +388,8 @@ public class ProjectsController(
             project.Name,
             project.Memberships.First(x => x.UserId == UserId).IsAdmin,
             boards.Select(x => x.ToSummaryDto(UserId)).ToList(),
-            project.ToMemberDtos()
+            project.ToMemberDtos(),
+            ApiUrls.UploadedImage(project.ImageFileName)
         );
     }
 

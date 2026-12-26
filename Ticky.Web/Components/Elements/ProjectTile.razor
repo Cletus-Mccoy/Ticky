@@ -1,0 +1,16 @@
+@* A project's image, or its initial on a coloured tile when it has none. *@
+@if (Project.ImageFileName is not null)
+{
+    <img class="h-10 w-10 shrink-0 rounded-xl object-cover" src="@Constants.ACCESS_UPLOADED_IMAGES_PATH/@Project.ImageFileName" alt="" aria-hidden="true" />
+}
+else
+{
+    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary/15 text-lg font-semibold text-secondary dark:bg-secondaryDark/20 dark:text-secondaryDark" aria-hidden="true">
+        @Project.Name.Trim().FirstOrDefault().ToString().ToUpperInvariant()
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public Project Project { get; set; } = default!;
+}

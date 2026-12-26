@@ -7,6 +7,12 @@ public class Project : AbstractDbEntity, IDeletable
     [Required(AllowEmptyStrings = false)]
     public required string Name { get; set; }
 
+    /// <summary>
+    /// The project's image, like a logo, stored with the profile pictures and shown in place of its initial. Null for
+    /// none.
+    /// </summary>
+    public string? ImageFileName { get; set; }
+
     public virtual List<Board> Boards { get; set; } = [];
 
     public virtual List<ProjectMembership> Memberships { get; set; } = [];

@@ -132,6 +132,9 @@ namespace Ticky.Base
             /// <summary>The folder in a full backup's archive that holds the attachments' files.</summary>
             public const string ATTACHMENTS_FOLDER = "attachments/";
 
+            /// <summary>The folder in a full backup's archive that holds the project's image.</summary>
+            public const string IMAGES_FOLDER = "images/";
+
             /// <summary>
             /// How far a backup's attachments may unpack, as a multiple of the archive's size, so a small upload can't
             /// fill the disk. Ticky packs them uncompressed; an archive packed again by hand stays well below this.
@@ -181,8 +184,8 @@ namespace Ticky.Base
         public static class Avatars
         {
             /// <summary>
-            /// The only image types accepted as profile pictures, with their content types. Avatars are served
-            /// publicly as static files, so anything else (e.g. .html or .svg) is neither saved nor served.
+            /// The only image types accepted as profile pictures and project images, with their content types. Both are
+            /// served publicly as static files, so anything else (e.g. .html or .svg) is neither saved nor served.
             /// </summary>
             public static readonly Dictionary<string, string> CONTENT_TYPES =
             new(StringComparer.OrdinalIgnoreCase)

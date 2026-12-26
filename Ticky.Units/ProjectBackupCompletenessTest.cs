@@ -27,7 +27,7 @@ public class ProjectBackupCompletenessTest
     private static readonly Dictionary<Type, Coverage> Covered = new()
     {
         // An imported project is a new one, so when it and its boards, columns and so on were created is when it's imported.
-        [typeof(Project)] = new(typeof(ProjectExportDTO), ["Name"], ["Id", "CreatedAt"]),
+        [typeof(Project)] = new(typeof(ProjectExportDTO), ["Name", "ImageFileName=ImageFile"], ["Id", "CreatedAt"]),
         [typeof(ProjectMembership)] = new(typeof(ExportMemberDTO), ["UserId", "IsAdmin", "AddedAt"], ["Id", "ProjectId", "CreatedAt"]),
         [typeof(Board)] = new(typeof(ExportBoardDTO), ["Name", "Description", "Code", "DisableSortingAnimations"], ["Id", "ProjectId", "CreatedAt"]),
         [typeof(BoardMembership)] = new(typeof(ExportMemberDTO), ["UserId", "IsAdmin", "AddedAt"], ["Id", "BoardId", "CreatedAt"]),
@@ -56,6 +56,7 @@ public class ProjectBackupCompletenessTest
 
     private TestDatabase _db = null!;
     private string[] _existingFiles = [];
+    private string[] _existingImages = [];
 
     [SetUp]
     public async Task Setup()
@@ -63,12 +64,17 @@ public class ProjectBackupCompletenessTest
         _db = await TestDatabase.CreateAsync();
         Directory.CreateDirectory(AppConstants.SAVE_UPLOADED_FILES_PATH);
         _existingFiles = Directory.GetFiles(AppConstants.SAVE_UPLOADED_FILES_PATH);
+        Directory.CreateDirectory(AppConstants.SAVE_UPLOADED_IMAGES_PATH);
+        _existingImages = Directory.GetFiles(AppConstants.SAVE_UPLOADED_IMAGES_PATH);
     }
 
     [TearDown]
     public void TearDown()
     {
         foreach (var file in Directory.GetFiles(AppConstants.SAVE_UPLOADED_FILES_PATH).Except(_existingFiles))
+            File.Delete(file);
+
+        foreach (var file in Directory.GetFiles(AppConstants.SAVE_UPLOADED_IMAGES_PATH).Except(_existingImages))
             File.Delete(file);
 
         _db.Dispose();
@@ -263,7 +269,7 @@ public class ProjectBackupCompletenessTest
             "fromColumnId" or "toColumnId" or "targetColumnId" => columns[(int)node],
             "cardId" or "linkedCardId" or "relatedCardId" => cards[(int)node],
             "userId" or "authorId" or "createdById" or "assigneeId" or "assigneeIds" => people[(int)node],
-            "file" => Read((string)node!),
+            "file" or "imageFile" => Read((string)node!),
             _ => throw new InvalidOperationException($"What does {key} stand for?"),
         };
 
@@ -282,7 +288,7 @@ public class ProjectBackupCompletenessTest
             {
                 if (key.EndsWith("Ids"))
                     obj[key] = string.Join(", ", value!.AsArray().Select(x => Resolve(key, x!)).Order());
-                else if (key is "id" or "file" || key.EndsWith("Id"))
+                else if (key is "id" or "file" or "imageFile" || key.EndsWith("Id"))
                     obj[key] = Resolve(key, value!);
                 else
                     Walk(value);
@@ -307,6 +313,10 @@ public class ProjectBackupCompletenessTest
     {
         using var db = _db.CreateDbContext();
         var at = DateTime.Today.AddDays(-3).AddHours(10);
+
+        var image = UploadHelper.CreateStoredFileName(AppConstants.SAVE_UPLOADED_IMAGES_PATH, "logo.png");
+        File.WriteAllText(Path.Combine(AppConstants.SAVE_UPLOADED_IMAGES_PATH, image), "content of logo.png");
+        (await db.Projects.SingleAsync(x => x.Id == _db.ProjectId)).ImageFileName = image;
 
         var board = await db.Boards.SingleAsync(x => x.Id == _db.BoardId);
         board.Description = "Plans";

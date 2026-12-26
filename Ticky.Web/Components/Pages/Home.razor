@@ -67,9 +67,7 @@
             <section class="flex flex-col gap-4 rounded-2xl border border-line bg-primary p-3 sm:p-4 dark:bg-primaryDark">
                 <div class="flex w-full flex-row items-center justify-between gap-3 border-b border-line px-1 pb-3">
                     <div class="flex min-w-0 flex-row items-center gap-3">
-                        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-secondary/15 text-lg font-semibold text-secondary dark:bg-secondaryDark/20 dark:text-secondaryDark" aria-hidden="true">
-                            @project.Name.Trim().FirstOrDefault().ToString().ToUpperInvariant()
-                        </div>
+                        <ProjectTile Project="project" />
                         <div class="flex min-w-0 flex-col">
                             <span class="text-2xs font-medium tracking-wide text-subtext uppercase dark:text-subtextDark">Project</span>
                             <h4 class="truncate leading-tight">@project.Name</h4>

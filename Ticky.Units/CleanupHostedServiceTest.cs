@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using BaseConstants = Ticky.Base.Constants;
 using Ticky.Internal.Services.Hosted;
@@ -29,6 +30,7 @@ public class CleanupHostedServiceTest
         _provider = services.BuildServiceProvider();
 
         Directory.CreateDirectory(BaseConstants.SAVE_UPLOADED_FILES_PATH);
+        Directory.CreateDirectory(BaseConstants.SAVE_UPLOADED_IMAGES_PATH);
     }
 
     [TearDown]
@@ -43,9 +45,14 @@ public class CleanupHostedServiceTest
     }
 
     /// <summary>A file in the uploads folder, written this long ago.</summary>
-    private string NewUpload(TimeSpan age)
+    private string NewUpload(TimeSpan age) => NewFile(BaseConstants.SAVE_UPLOADED_FILES_PATH, age);
+
+    /// <summary>A file in the images folder, written this long ago.</summary>
+    private string NewImage(TimeSpan age) => NewFile(BaseConstants.SAVE_UPLOADED_IMAGES_PATH, age);
+
+    private string NewFile(string folderPath, TimeSpan age)
     {
-        var path = Path.Combine(BaseConstants.SAVE_UPLOADED_FILES_PATH, Path.GetRandomFileName());
+        var path = Path.Combine(folderPath, Path.GetRandomFileName());
         File.WriteAllText(path, "content");
         File.SetLastWriteTimeUtc(path, DateTime.UtcNow - age);
         _paths.Add(path);
@@ -107,5 +114,39 @@ public class CleanupHostedServiceTest
         {
             job.Dispose();
         }
+    }
+
+    [Test]
+    public async Task Job_DeletesOldUnusedImages_KeepsProfilePicturesProjectImagesAndRecentOnes()
+    {
+        var old = CleanupHostedService.UnlinkedAttachmentMinAge + TimeSpan.FromMinutes(5);
+        var leftover = NewImage(old);
+        var profilePicture = NewImage(old);
+        var projectImage = NewImage(old);
+        // Like a project image being uploaded: written, but the project isn't saved yet.
+        var beingUploaded = NewImage(TimeSpan.Zero);
+
+        using (var db = _db.CreateDbContext())
+        {
+            (await db.Users.SingleAsync(x => x.Id == _db.ProjectMemberId)).ProfilePictureFileName = Path.GetFileName(profilePicture);
+            (await db.Projects.SingleAsync(x => x.Id == _db.ProjectId)).ImageFileName = Path.GetFileName(projectImage);
+            await db.SaveChangesAsync();
+        }
+
+        var job = new RunnableCleanupHostedService(_provider.GetRequiredService<IServiceScopeFactory>());
+
+        try
+        {
+            await job.RunOnceAsync();
+        }
+        finally
+        {
+            job.Dispose();
+        }
+
+        Assert.That(File.Exists(leftover), Is.False);
+        Assert.That(File.Exists(profilePicture), Is.True);
+        Assert.That(File.Exists(projectImage), Is.True);
+        Assert.That(File.Exists(beingUploaded), Is.True);
     }
 }

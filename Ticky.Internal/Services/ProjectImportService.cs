@@ -117,6 +117,8 @@ public class ProjectImportService(IDbContextFactory<DataContext> dbContextFactor
         private readonly HashSet<(Card From, Card To, string Category)> _links = [];
 
         private readonly List<string> _writtenFiles = [];
+        private readonly List<string> _writtenImages = [];
+        private bool _imageLeftOut;
         private readonly HashSet<string> _usedFiles = [];
         private long _unpacked;
         private int _missingFiles;
@@ -169,7 +171,7 @@ public class ProjectImportService(IDbContextFactory<DataContext> dbContextFactor
 
         public async Task<Project> BuildAsync(string name)
         {
-            var project = new Project { Name = name };
+            var project = new Project { Name = name, ImageFileName = await UnpackImageAsync() };
             project.Memberships.AddRange(_projectMembers.Values);
 
             foreach (var board in _content.Boards)
@@ -236,18 +238,32 @@ public class ProjectImportService(IDbContextFactory<DataContext> dbContextFactor
             if (_refusedFiles > 0)
                 notes.Add($"{_refusedFiles.WithNoun("attachment")} had no name or {(_refusedFiles == 1 ? "was" : "were")} larger than {Constants.Limits.MAX_FILE_SIZE.ToHumanReadableSize()}, so {(_refusedFiles == 1 ? "it was" : "they were")} left out.");
 
+            if (_imageLeftOut)
+                notes.Add(file.HasFiles
+                    ? $"The project's image was missing from the archive, or wasn't a PNG, JPG, GIF, WebP or AVIF image up to {Constants.Limits.MAX_IMAGE_SIZE.ToHumanReadableSize()}, so it was left out."
+                    : "Only a backup's ZIP archive has the project's image, so it was left out.");
+
             return notes;
         }
 
-        /// <summary>Deletes the attachments' files written so far, when the import fails.</summary>
+        /// <summary>Deletes the attachments' files and the image written so far, when the import fails.</summary>
         public void DeleteFiles()
         {
             AttachmentService.DeleteFiles(_writtenFiles);
             _writtenFiles.Clear();
+
+            foreach (var image in _writtenImages)
+                UploadedImageHelper.Delete(image);
+
+            _writtenImages.Clear();
         }
 
         /// <summary>Makes <see cref="DeleteFiles"/> leave the files written so far.</summary>
-        public void KeepFiles() => _writtenFiles.Clear();
+        public void KeepFiles()
+        {
+            _writtenFiles.Clear();
+            _writtenImages.Clear();
+        }
 
         private async Task<Board> BuildAsync(ExportBoardDTO source)
         {
@@ -455,6 +471,35 @@ public class ProjectImportService(IDbContextFactory<DataContext> dbContextFactor
                     related.RelatedCardId = null;
                     break;
             }
+        }
+
+        /// <summary>
+        /// Unpacks the project's image and returns its new file name, or null if there is none or it has to be left out:
+        /// it's missing, or isn't an image type a project can have.
+        /// </summary>
+        private async Task<string?> UnpackImageAsync()
+        {
+            if (_content.ImageFile is null)
+                return null;
+
+            if (opened.FindFile(_content.ImageFile) is not { } entry
+                || !_usedFiles.Add(entry.FullName)
+                || UploadedImageHelper.Check(entry.Name, entry.Length) is not null)
+            {
+                _imageLeftOut = true;
+                return null;
+            }
+
+            var limit = Math.Min(Constants.Limits.MAX_IMAGE_SIZE, file.MaxUnpackedSize - _unpacked);
+
+            await using var content = entry.Open();
+            var verified = new VerifiedStream(content, limit);
+            var fileName = await UploadedImageHelper.WriteAsync(verified, entry.Name);
+            _writtenImages.Add(fileName);
+            _unpacked += verified.Position;
+
+            verified.Verify(entry);
+            return fileName;
         }
 
         /// <summary>Unpacks an attachment of the card, or of one of its comments, unless it has to be left out.</summary>

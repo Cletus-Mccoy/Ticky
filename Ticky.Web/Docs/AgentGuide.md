@@ -188,6 +188,9 @@ curl -s "$TICKY_URL/api/v1/boards/$BOARD/activity?limit=50&before=$NEXT" -H "Aut
 - Exporting a project (its admins only), as a template to share or a full backup to keep before changing many things:
   `GET /api/v1/projects/{id}/export` with `type=Template` or `type=Full`
 - Importing an export as a new project (with a read and write token): `POST /api/v1/projects/import`
+- A project's image, like a logo (its admins only): `PUT /api/v1/projects/{id}/image` uploads one as `file` in
+  `multipart/form-data` (with a read and write token), `DELETE /api/v1/projects/{id}/image` removes it; projects show it
+  as `imageUrl`
 - Board settings, cloning, favorites and members: `/api/v1/boards/{id}`
 - Columns: `POST /api/v1/boards/{id}/columns` to create; `/api/v1/columns/{id}` to change, move or delete
 - Labels: `POST /api/v1/boards/{id}/labels` to create; `/api/v1/labels/{id}` to change or delete

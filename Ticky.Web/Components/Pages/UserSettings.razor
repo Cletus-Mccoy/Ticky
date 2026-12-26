@@ -652,32 +652,24 @@
         _isLoading = true;
 
         // The browser-reported content type can be faked, so the stored extension is what decides how the file is served.
-        if (!e.File.ContentType.Contains("image")
-            || !Constants.Avatars.CONTENT_TYPES.ContainsKey(UploadHelper.GetSafeExtension(e.File.Name)))
+        if (!e.File.ContentType.Contains("image"))
         {
-            ShowUploadError("The file must be a PNG, JPG, GIF, WebP or AVIF image.");
+            ShowUploadError(UploadedImageHelper.WRONG_TYPE);
             return;
         }
 
-        if (e.File.Size > Constants.Limits.MAX_IMAGE_SIZE)
+        if (UploadedImageHelper.Check(e.File.Name, e.File.Size) is { } invalid)
         {
-            ShowUploadError("The file is too large.");
+            ShowUploadError(invalid.Message!);
             return;
         }
 
         try
         {
             _uploadedFile = e.File;
-            var folderPath = Constants.SAVE_UPLOADED_IMAGES_PATH;
 
-            if (!Directory.Exists(folderPath))
-                Directory.CreateDirectory(folderPath);
-
-            var trustedFileName = UploadHelper.CreateStoredFileName(folderPath, _uploadedFile.Name);
-            var path = Path.Combine(folderPath, trustedFileName);
-
-            await using FileStream fs = new(path, FileMode.Create);
-            await e.File.OpenReadStream(Constants.Limits.MAX_IMAGE_SIZE).CopyToAsync(fs);
+            await using var content = e.File.OpenReadStream(Constants.Limits.MAX_IMAGE_SIZE);
+            var trustedFileName = await UploadedImageHelper.WriteAsync(content, _uploadedFile.Name);
 
             using var db = _dbContextFactory.CreateDbContext();
             var user = await db.Users.FirstOrDefaultAsync(x => x.Id.Equals(_user.Id));
